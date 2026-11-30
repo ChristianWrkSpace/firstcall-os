@@ -25,6 +25,7 @@ const BACKUP_TABLES = [
   "invoices",
   "job_assignments",
   "job_documents",
+  "job_economic_inputs",
   "job_notes",
   "job_photos",
   "job_videos",
@@ -164,7 +165,9 @@ export async function performBackup(
           ? "event_id"
           : t === "unit_price_book"
             ? "xactimate_code"
-            : "id";
+            : t === "job_economic_inputs"
+              ? "job_id"
+              : "id";
       const rows = await fetchAllPages(async (from, to) => {
         const { data, error } = await admin
           .from(t)

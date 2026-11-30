@@ -30,6 +30,7 @@ const CATEGORIES = [
   "Cleaning & Antimicrobial",
   "Containment",
   "Other",
+  "Tax",
 ];
 
 export default function InvoiceLineTable({
@@ -47,17 +48,7 @@ export default function InvoiceLineTable({
 }) {
   const [adding, setAdding] = useState(false);
 
-  const categoryOrder = [
-    "Services",
-    "Water Extraction",
-    "Equipment Setup",
-    "Daily Drying",
-    "Demolition",
-    "Cleaning & Antimicrobial",
-    "Containment",
-    "Other",
-  ];
-  const categories = categoryOrder.filter((c) => itemsByCategory[c]?.length > 0);
+  const categories = CATEGORIES.filter((c) => itemsByCategory[c]?.length > 0);
 
   return (
     <div className="overflow-x-auto">

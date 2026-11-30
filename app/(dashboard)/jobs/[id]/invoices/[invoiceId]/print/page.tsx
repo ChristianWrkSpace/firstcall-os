@@ -62,6 +62,7 @@ export default async function InvoicePrintPage({
     "Cleaning & Antimicrobial",
     "Containment",
     "Other",
+    "Tax",
   ];
   const { byCategory, categories, subtotalsByCategory, grandTotal } =
     summarizePrintLineItems(items, categoryOrder);

@@ -27,6 +27,7 @@ import DeployEquipmentPicker from "./DeployEquipmentPicker";
 import JobActivityTimeline from "./JobActivityTimeline";
 import JobPnlCard from "./JobPnlCard";
 import JobCostEntries from "./JobCostEntries";
+import JobEconomicNetCard from "./JobEconomicNetCard";
 import SubInvoices from "./SubInvoices";
 import EditableCustomerCard from "./EditableCustomerCard";
 import EditableJobDetailsCard from "./EditableJobDetails";
@@ -34,6 +35,8 @@ import ManualBillingAmount from "./ManualBillingAmount";
 import OpenActOnHash from "./OpenActOnHash";
 import { getCostBasis } from "@/lib/job-pnl";
 import { getCurrentUser } from "@/lib/auth-helpers";
+import { hasPermission } from "@/lib/permissions";
+import { calculateJobEconomicNet, ECONOMIC_FIELD_NAMES, EMPTY_ECONOMIC_INPUTS, type EconomicInputs } from "@/lib/job-economic-net";
 import SectionHeader from "@/components/SectionHeader";
 import { STATUS_COLORS, PAYMENT_ROUTE_BY_VALUE, type PaymentRoute } from "@/lib/constants";
 
@@ -107,7 +110,7 @@ export default async function JobDetailPage({
     { data: job },
     { data: notes },
     { data: photos },
-    { data: invoices },
+    { data: invoices, error: invoicesError },
     { data: notifications },
     { data: documents },
     { data: assignments },
@@ -116,10 +119,10 @@ export default async function JobDetailPage({
     { data: legalDocs },
     { data: equipmentAssignments },
     { data: availableEquipment },
-    { data: laborEntries },
-    { data: consumableEntries },
+    { data: laborEntries, error: laborError },
+    { data: consumableEntries, error: consumablesError },
     { data: activeSubs },
-    { data: subInvoices },
+    { data: subInvoices, error: subcontractorsError },
     costBasis,
     currentUser,
   ] = await Promise.all([
@@ -141,7 +144,7 @@ export default async function JobDetailPage({
     supabase
       .from("invoices")
       .select(
-        "id, invoice_number, status, sent_at, due_date, is_manual_billing, line_items:invoice_line_items(line_total), payments(amount)"
+        "id, invoice_number, status, sent_at, due_date, is_manual_billing, line_items:invoice_line_items(category, description, line_total), payments(amount)"
       )
       .eq("job_id", id)
       .order("created_at", { ascending: false }),
@@ -192,12 +195,12 @@ export default async function JobDetailPage({
       .order("serial_number", { ascending: true }),
     supabase
       .from("tech_labor_entries")
-      .select("id, work_date, hours, hourly_rate, profile_id, profiles(name)")
+      .select("id, work_date, hours, hourly_rate, profile_id, profiles(name, role)")
       .eq("job_id", id)
       .order("work_date", { ascending: false }),
     supabase
       .from("consumables_used")
-      .select("id, item, quantity, unit_cost")
+      .select("id, item, cost_category, quantity, unit_cost")
       .eq("job_id", id)
       .order("created_at", { ascending: false }),
     supabase
@@ -215,6 +218,63 @@ export default async function JobDetailPage({
   ]);
 
   if (!job) notFound();
+
+  const canSeeEconomicNet = hasPermission(currentUser?.role, "jobs.manage_economic_net");
+  let economicNet: { inputs: EconomicInputs; result: ReturnType<typeof calculateJobEconomicNet> } | null = null;
+  if (canSeeEconomicNet && !invoicesError && !laborError && !consumablesError && !subcontractorsError) {
+    const [saved, equipment] = await Promise.all([
+      supabase.from("job_economic_inputs").select(ECONOMIC_FIELD_NAMES.join(",")).eq("job_id", job.id).maybeSingle<EconomicInputs>(),
+      supabase.from("equipment_assignments")
+        .select("deployed_at, retrieved_at, equipment:equipment_id(daily_cost)").eq("job_id", job.id),
+    ]);
+    if (!saved.error && !equipment.error) {
+      const inputs = saved.data ?? EMPTY_ECONOMIC_INPUTS;
+      economicNet = { inputs, result: calculateJobEconomicNet({
+        invoices: invoices ?? [], manualRevenue: job.estimated_value ?? null,
+        labor: (laborEntries ?? []).map((entry) => ({
+          hours: entry.hours, hourly_rate: entry.hourly_rate,
+          profileRole: (Array.isArray(entry.profiles) ? entry.profiles[0] : entry.profiles)?.role,
+        })),
+        materials: consumableEntries ?? [], subcontractors: subInvoices ?? [],
+        equipment: equipment.data ?? [], defaultEquipmentRate: costBasis.default_equipment_daily, asOf: Date.now(),
+      }, inputs) };
+    }
+  }
+
+  const costRecords = canSeeEconomicNet ? (
+    <>
+      <JobPnlCard jobId={job.id} />
+      <div className="mt-5">
+        <JobCostEntries
+          jobId={job.id}
+          defaultHourlyRate={costBasis.default_hourly_rate}
+          techs={(availableTechs ?? []).map((tech: any) => ({ id: tech.id, name: tech.name }))}
+          laborEntries={(laborEntries ?? []).map((entry: any) => ({
+            id: entry.id,
+            work_date: entry.work_date,
+            hours: entry.hours,
+            hourly_rate: entry.hourly_rate,
+            profile_id: entry.profile_id,
+            profiles: Array.isArray(entry.profiles) ? entry.profiles[0] : entry.profiles,
+          }))}
+          consumableEntries={consumableEntries ?? []}
+        />
+      </div>
+      <div className="mt-5">
+        <div className="mb-3">
+          <SectionHeader title="Subcontractor Invoices" hint="Outside-company costs attached to this job." />
+        </div>
+        <SubInvoices
+          jobId={job.id}
+          subs={(activeSubs ?? []) as any}
+          invoices={(subInvoices ?? []).map((invoice: any) => ({
+            ...invoice,
+            subcontractors: Array.isArray(invoice.subcontractors) ? invoice.subcontractors[0] : invoice.subcontractors,
+          }))}
+        />
+      </div>
+    </>
+  ) : null;
 
   const customer = job.customers as any;
   const paymentRoute: PaymentRoute = (job.payment_route ?? "customer_pay") as PaymentRoute;
@@ -598,49 +658,29 @@ export default async function JobDetailPage({
           </div>
         </Act>
 
-        <Act
-          id="act-more"
-          title="More & history"
-          description="costs, sharing, messages, notes, and activity"
-          accent="#8B93A7"
-          open={moreOpen}
-        >
-          <div id="pnl" className="scroll-mt-24">
+        {canSeeEconomicNet && (
+          <section id="pnl" className="scroll-mt-24">
             <div className="mb-4">
               <SectionHeader title="Job Costs & P&L" hint="Optional cost tracking and profitability details." />
             </div>
-            <JobPnlCard jobId={job.id} />
-            <div className="mt-5">
-              <JobCostEntries
-                jobId={job.id}
-                defaultHourlyRate={costBasis.default_hourly_rate}
-                techs={(availableTechs ?? []).map((tech: any) => ({ id: tech.id, name: tech.name }))}
-                laborEntries={(laborEntries ?? []).map((entry: any) => ({
-                  id: entry.id,
-                  work_date: entry.work_date,
-                  hours: entry.hours,
-                  hourly_rate: entry.hourly_rate,
-                  profile_id: entry.profile_id,
-                  profiles: Array.isArray(entry.profiles) ? entry.profiles[0] : entry.profiles,
-                }))}
-                consumableEntries={consumableEntries ?? []}
-              />
-            </div>
-            <div className="mt-5">
-              <div className="mb-3">
-                <SectionHeader title="Subcontractor Invoices" hint="Outside-company costs attached to this job." />
-              </div>
-              <SubInvoices
-                jobId={job.id}
-                subs={(activeSubs ?? []) as any}
-                invoices={(subInvoices ?? []).map((invoice: any) => ({
-                  ...invoice,
-                  subcontractors: Array.isArray(invoice.subcontractors) ? invoice.subcontractors[0] : invoice.subcontractors,
-                }))}
-              />
-            </div>
-          </div>
+            {economicNet ? (
+              <JobEconomicNetCard key={job.id} jobId={job.id} {...economicNet}>{costRecords}</JobEconomicNetCard>
+            ) : (
+              <>
+                <p className="mb-4 text-xs text-ink-2">Projected profit is unavailable. Try again later.</p>
+                {costRecords}
+              </>
+            )}
+          </section>
+        )}
 
+        <Act
+          id="act-more"
+          title="More & history"
+          description="sharing, messages, notes, and activity"
+          accent="#8B93A7"
+          open={moreOpen}
+        >
           <div>
             <div className="mb-3">
               <SectionHeader title="Payment Route" hint="Change who pays and the customer deductible when needed." />

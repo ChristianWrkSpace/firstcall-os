@@ -8,6 +8,7 @@ export type Permission =
   // Jobs
   | "jobs.delete"
   | "jobs.cancel"
+  | "jobs.manage_economic_net"
   // Customers
   | "customers.delete"
   // Estimates / Invoices
@@ -40,7 +41,7 @@ export type Permission =
 
 const MATRIX: Record<Role, Permission[]> = {
   owner: [
-    "jobs.delete", "jobs.cancel",
+    "jobs.delete", "jobs.cancel", "jobs.manage_economic_net",
     "customers.delete",
     "estimates.edit", "estimates.send", "estimates.approve", "estimates.delete",
     "invoices.edit", "invoices.send", "invoices.void", "invoices.record_payment", "invoices.record_payment_view", "payments.delete",
@@ -51,7 +52,7 @@ const MATRIX: Record<Role, Permission[]> = {
     "users.manage", "audit.view", "settings.edit",
   ],
   manager: [
-    "jobs.delete", "jobs.cancel",
+    "jobs.delete", "jobs.cancel", "jobs.manage_economic_net",
     "customers.delete",
     "estimates.edit", "estimates.send", "estimates.approve", "estimates.delete",
     "invoices.edit", "invoices.send", "invoices.void", "invoices.record_payment", "invoices.record_payment_view", "payments.delete",

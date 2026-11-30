@@ -1,7 +1,8 @@
 "use server";
 
-import { createAdminClient } from "@/lib/supabase-server";
+import { createAdminClient, createServerSupabaseClient } from "@/lib/supabase-server";
 import { getCurrentUser } from "@/lib/auth-helpers";
+import { isJobCostCategory } from "@/lib/job-economic-net";
 import { revalidatePath } from "next/cache";
 
 export async function logTechLabor(
@@ -57,19 +58,22 @@ export async function logConsumable(
 
   const job_id = formData.get("job_id") as string;
   const item = ((formData.get("item") as string) ?? "").trim();
+  const [cost_category, ...extraCategories] = formData.getAll("cost_category");
   const quantity = Number(formData.get("quantity"));
   const unit_cost = Number(formData.get("unit_cost"));
   const notes = ((formData.get("notes") as string) ?? "").trim() || null;
 
   if (!job_id) return { error: "Missing job." };
   if (!item) return { error: "Item name is required." };
+  if (extraCategories.length || !isJobCostCategory(cost_category)) return { error: "Select a valid cost category." };
   if (!Number.isFinite(quantity) || quantity <= 0) return { error: "Quantity must be > 0." };
   if (!Number.isFinite(unit_cost) || unit_cost < 0) return { error: "Unit cost must be ≥ 0." };
 
-  const admin = createAdminClient();
-  const { error } = await admin.from("consumables_used").insert({
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.from("consumables_used").insert({
     job_id,
     item,
+    cost_category,
     quantity,
     unit_cost,
     notes,

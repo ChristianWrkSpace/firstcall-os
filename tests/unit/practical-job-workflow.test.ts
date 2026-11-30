@@ -49,9 +49,12 @@ describe("practical job workflow", () => {
     expect(page.indexOf('title="Billing & paperwork"')).toBeLessThan(
       page.indexOf('title="More & history"')
     );
-    expect(page.indexOf("<JobPnlCard")).toBeGreaterThan(
+    expect(page).toContain("<JobPnlCard");
+    expect(page.indexOf("<JobEconomicNetCard")).toBeLessThan(
       page.indexOf('title="More & history"')
     );
+    expect(page).toMatch(/<\/Act>\s*\{canSeeEconomicNet && \(\s*<section id="pnl"[\s\S]*?<JobEconomicNetCard[\s\S]*?<\/section>\s*\)\}\s*<Act\s+id="act-more"/);
+    expect(page).toContain("{costRecords}</JobEconomicNetCard>");
     expect(page.indexOf("<CustomerShareCard")).toBeGreaterThan(
       page.indexOf('title="More & history"')
     );
@@ -62,6 +65,13 @@ describe("practical job workflow", () => {
     const paperworkQueue = source("app/(dashboard)/documents/page.tsx");
     expect(paperworkQueue).not.toContain("#act-paperwork");
     expect(paperworkQueue).toContain("#paperwork");
+  });
+
+  it("keeps the entire profit view, including the legacy fallback, behind the economic-net permission", () => {
+    const page = source("app/(dashboard)/jobs/[id]/page.tsx");
+    expect(page).toContain('const canSeeEconomicNet = hasPermission(currentUser?.role, "jobs.manage_economic_net");');
+    expect(page).toMatch(/\{canSeeEconomicNet && \(\s*<section id="pnl"[\s\S]*?\{costRecords\}[\s\S]*?<\/section>\s*\)\}/);
+    expect(page).toMatch(/const costRecords = canSeeEconomicNet \? \([\s\S]*?<JobPnlCard[\s\S]*?\) : null;/);
   });
 
   it("uses task language instead of agent names in the practical job UI", () => {

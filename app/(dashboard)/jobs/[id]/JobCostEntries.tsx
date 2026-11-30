@@ -9,6 +9,7 @@ import {
   deleteConsumable,
 } from "@/app/actions/job-costs";
 import { CONSUMABLES_CATALOG, findConsumable } from "@/lib/restoration-catalog";
+import { ECONOMIC_FIELDS, JOB_COST_CATEGORIES, isJobCostCategory } from "@/lib/job-economic-net";
 
 const INPUT =
   "px-2.5 py-1.5 rounded-md bg-shade border border-edge2 text-ink placeholder:text-ink-3 focus:outline-none focus:ring-1 focus:ring-cta text-xs";
@@ -30,6 +31,7 @@ interface LaborEntry {
 interface ConsumableEntry {
   id: string;
   item: string;
+  cost_category: string | null;
   quantity: number;
   unit_cost: number;
 }
@@ -265,6 +267,14 @@ function ConsumablesSection({
       {open && (
         <form action={action} className="flex flex-wrap gap-1.5 mb-3 items-end">
           <input type="hidden" name="job_id" value={jobId} />
+          <label className="text-ink-2 text-xs flex flex-col gap-1">
+            Cost category
+            <select name="cost_category" defaultValue="materials" className={INPUT}>
+              {Object.entries(JOB_COST_CATEGORIES).map(([category, field]) => (
+                <option key={category} value={category}>{ECONOMIC_FIELDS[field]}</option>
+              ))}
+            </select>
+          </label>
           <input
             name="item"
             list="consumables-catalog"
@@ -334,7 +344,12 @@ function ConsumablesSection({
                 key={e.id}
                 className="flex items-center justify-between gap-2 text-xs px-2 py-1 rounded hover:bg-shade"
               >
-                <span className="text-ink-2 flex-1 min-w-0 truncate">{e.item}</span>
+                <span className="text-ink-2 flex-1 min-w-0 truncate">
+                  {e.item}
+                  {isJobCostCategory(e.cost_category) && (
+                    <span className="ml-1 text-ink-3">· {ECONOMIC_FIELDS[JOB_COST_CATEGORIES[e.cost_category]]}</span>
+                  )}
+                </span>
                 <span className="text-ink-2 font-mono">
                   {Number(e.quantity)} × ${Number(e.unit_cost).toFixed(2)}
                 </span>

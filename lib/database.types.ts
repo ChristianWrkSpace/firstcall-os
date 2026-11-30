@@ -388,6 +388,7 @@ export type Database = {
       }
       consumables_used: {
         Row: {
+          cost_category: string | null
           created_at: string | null
           id: string
           item: string
@@ -397,6 +398,7 @@ export type Database = {
           unit_cost: number
         }
         Insert: {
+          cost_category?: string | null
           created_at?: string | null
           id?: string
           item: string
@@ -406,6 +408,7 @@ export type Database = {
           unit_cost: number
         }
         Update: {
+          cost_category?: string | null
           created_at?: string | null
           id?: string
           item?: string
@@ -1143,6 +1146,53 @@ export type Database = {
             columns: ["uploaded_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_economic_inputs: {
+        Row: {
+          fuel_cents: number
+          job_id: string
+          materials_cents: number
+          other_cents: number
+          overhead_cents: number | null
+          owner_hours_hundredths: number
+          owner_rate_cents: number
+          referral_cents: number
+          rentals_cents: number
+          xactimate_cents: number
+        }
+        Insert: {
+          fuel_cents?: number
+          job_id: string
+          materials_cents?: number
+          other_cents?: number
+          overhead_cents?: number | null
+          owner_hours_hundredths?: number
+          owner_rate_cents?: number
+          referral_cents?: number
+          rentals_cents?: number
+          xactimate_cents?: number
+        }
+        Update: {
+          fuel_cents?: number
+          job_id?: string
+          materials_cents?: number
+          other_cents?: number
+          overhead_cents?: number | null
+          owner_hours_hundredths?: number
+          owner_rate_cents?: number
+          referral_cents?: number
+          rentals_cents?: number
+          xactimate_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_economic_inputs_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "jobs"
             referencedColumns: ["id"]
           },
         ]
